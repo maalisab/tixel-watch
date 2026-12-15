@@ -76,20 +76,34 @@ try {
   // Only open the long listings panel when it matters (or when testing).
   if (fromPrice <= MAX_PRICE || TEST) {
     await threeDay.click();
-    const dialog = page.getByRole('dialog').first();
-    await dialog.waitFor({ timeout: 20000 });
+
+    // The page contains several hidden pop-up containers, so don't wait for "the dialog".
+    // Wait for the listing buttons themselves ("$xxx.xx ea incl. fees ...") instead.
+    const rows = page.locator('button', { hasText: /\$\s*[\d,]+\.\d{2}\s*ea/ });
+    await rows.first().waitFor({ state: 'visible', timeout: 30000 });
     await page.waitForTimeout(1500);
 
-    // The list can load lazily, so scroll the panel to the bottom a few times.
-    for (let i = 0; i < 6; i++) {
-      await dialog.evaluate((el) => {
-        const scroller = [el, ...el.querySelectorAll('*')].find((n) => n.scrollHeight > n.clientHeight + 20);
-        (scroller || el).scrollTo(0, 1e7);
+    // The list can load lazily, so scroll its container to the bottom until the count stops growing.
+    let lastCount = -1;
+    for (let i = 0; i < 10; i++) {
+      await page.evaluate(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) => /\$\s*[\d,]+\.\d{2}\s*ea/.test(b.innerText));
+        let el = btn ? btn.parentElement : null;
+        while (el && el !== document.body) {
+          if (el.scrollHeight > el.clientHeight + 20) {
+            el.scrollTo(0, 1e7);
+            return;
+          }
+          el = el.parentElement;
+        }
       });
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(800);
+      const count = await rows.count();
+      if (count === lastCount) break;
+      lastCount = count;
     }
 
-    const texts = await dialog.getByRole('button').allInnerTexts();
+    const texts = await rows.allInnerTexts();
     const listings = [];
     for (const t of texts) {
       const p = t.match(/\$\s*([\d,]+\.\d{2})\s*ea/);
