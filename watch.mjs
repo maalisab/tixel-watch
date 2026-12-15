@@ -34,20 +34,36 @@ const money = (s) => Number(s.replace(/,/g, ''));
 const browser = await chromium.launch();
 const page = await (await browser.newContext({
   viewport: { width: 1000, height: 1000 },
+  locale: 'en-AU',
+  timezoneId: 'Australia/Sydney',
+  extraHTTPHeaders: { 'Accept-Language': 'en-AU,en;q=0.9' },
   userAgent:
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
 })).newPage();
 
 try {
-  await page.goto(EVENT_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  const resp = await page.goto(EVENT_URL, { waitUntil: 'load', timeout: 60000 });
+  console.log(`Loaded ${page.url()} (HTTP ${resp?.status()}), title: ${await page.title()}`);
+  await page.waitForTimeout(4000); // give the page's scripts time to fetch the listings
 
-  // Expand "Festival Entry" to reveal the 3 Day / 4 Day rows.
-  const festival = page.getByRole('button', { name: /^Festival Entry/ }).first();
-  await festival.waitFor({ timeout: 30000 });
-  await festival.click();
-
+  // Make sure the "3 Day - General Admission" row is showing. Expand "Festival Entry"
+  // if needed; it is a toggle, so only click it when the row is not already visible.
+  const festival = page.getByRole('button', { name: /Festival Entry/ }).first();
   const threeDay = page.getByRole('button', { name: /3 Day - General Admission/ }).first();
-  await threeDay.waitFor({ timeout: 20000 });
+  let found = false;
+  for (let attempt = 1; attempt <= 3 && !found; attempt++) {
+    found = await threeDay.isVisible().catch(() => false);
+    if (found) break;
+    if (await festival.isVisible().catch(() => false)) {
+      await festival.click().catch(() => {});
+    }
+    await page.waitForTimeout(3000);
+    found = await threeDay.isVisible().catch(() => false);
+  }
+  if (!found) {
+    const body = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 1500);
+    throw new Error(`3 Day row not found. URL=${page.url()} Title=${await page.title()} Page text: ${body}`);
+  }
   const rowText = await threeDay.innerText();
   const m = rowText.match(/From\s*\$\s*([\d,]+(?:\.\d+)?)/);
   if (!m) throw new Error(`Could not read the "From $" price from row text: ${JSON.stringify(rowText)}`);
