@@ -1,0 +1,13 @@
+{
+  "name": "tixel-watch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Alerts via ntfy when cheap Lost Paradise 2026 3-day GA tickets appear on Tixel",
+  "scripts": {
+    "check": "node watch.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.48.0"
+  }
+}
